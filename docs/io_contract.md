@@ -261,6 +261,64 @@ The values still compare equal, so assert transparency on VALUES, not bytes,
 if you build a check of your own (`test_addsrc_3d.sh`'s byte-identity happens
 to hold on its fixture).
 
+## Plane hand-off from a one-way solver — `fullwave2_ultra.handoff` (3D)
+
+A one-way solver (an angular-spectrum march, for example) hands a field to a
+3D deck on a plane in homogeneous fluid, and can take one back.
+
+**File** (`.npz`): `p` float32 `(nX, nY, nT)` in Pa on `z = z_plane`, travelling
+toward +z; axes `x`, `y`, `tau` with uniform steps `dX`, `dY`, `dT`, where
+`tau = t - z_plane/c`; `f0`; and the medium on the plane, `c`, `rho`, `beta`,
+`alpha0` (dB/cm/MHz^y), `y_pow`. The field must go to zero at both ends of
+`tau` and at the lateral edges, and `dX` must sample the highest frequency
+carried at the steepest angle, `dX <= c / (2 f sin(theta))`.
+
+**Injection.** `build_stage2` writes an `ncoords = 0` deck whose source is a
+one-cell sheet of the additive channel at `z_plane`, covering the lateral
+interior. The sheet is driven with `s = 2 CFL rho c u_z`, with
+`u_z = p k_z / (rho omega)` per plane-wave component, so the forward field is
+launched at every angle without an obliquity correction (see "Units" above:
+the sheet's jump condition is on `u_n`). The drive is delayed by `dT/2` to
+cancel the leapfrog half-step. The sheet is transparent: the backward half and
+any downstream reflection leave through the sponge behind it. The medium must
+be homogeneous behind the sheet and for at least 6 cells in front of it.
+
+**Resampling.** Band-limited. The lateral field is evaluated on the Fullwave
+grid by an explicit inverse DFT; `dT` is chosen as the hand-off `dT` over an
+integer, so time is an exact zero-padded inverse rfft. A raised-cosine low-pass
+between `(n_harm + 0.25) f0` and `(n_harm + 0.75) f0` removes what the grid
+cannot carry, and evanescent components are dropped. A Fullwave grid wider
+than the hand-off window is driven with zero outside the window.
+
+**Grid.** `ppw` (default 6) is at `f0` in the hand-off medium; `cfl` is the
+realized Courant number at the fastest material; `nbdy` (default 20) is the
+sponge width. `plan_grid` warns when the highest harmonic passed is sampled
+below 5 points per wavelength (at 6 ppw and `n_harm = 2` the second harmonic
+is at 3).
+
+**Attenuation.** A medium with `alpha0 > 0` runs on `bench_3d_opt_splat`:
+`build_stage2` writes `alpha_coeff.dat`, `alpha_power.dat`, `f0.dat` and copies
+a settings file from `params/` to `attenuation_parameters.dat` (default
+`author`, calibrated from `f0` to `2 f0`). A lossless medium runs on
+`bench_3d_opt`.
+
+**Outputs.** `postprocess_stage2` gives the on-axis peak pressures, the focal
+waveform, the time-integrated intensity and the heat per burst on the x-z
+slice, starting one cell downstream of the sheet (upstream of it the field is
+the sheet's backward half). Heat is
+`Q = (4 / rho c) int alpha(f) |P(f)|^2 df` over the recorded band; it excludes
+energy pushed above the grid band. `export_handback` writes a recorded x-y
+plane in the same file format (it holds forward and backward waves; its `tau`
+is the true retarded time and is not centred on index `n // 2`).
+
+**Measured** (`tests/test_handoff.sh`, a focused 1 MHz beam at 6 ppw, against
+the exact angular-spectrum propagation of the same plane): relative L2 error
+at most 2.7 % along z, focal peak within 0.1 %. With a reflecting slab
+downstream, the +z energy returning from the sheet is -50 dB of the reflected
+energy. In a uniform 1 dB/cm/MHz^1.2 medium the fundamental's fluence falls
+1.3 % faster than the power law over 12 mm. In a separate run of a plane that
+already carried harmonics, the second harmonic (3 ppw) came out 8 to 10 % high.
+
 ## Pressure-release sheet — `icczero.dat` / `ncoordszero.dat` (2D only)
 
 A per-step Dirichlet `p = 0` held at an arbitrary cell list, applied AFTER the

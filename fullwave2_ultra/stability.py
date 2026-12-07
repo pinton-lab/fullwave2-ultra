@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Gianmarco Pinton
 """Time-step stability (the CFL condition) for the shipped solver binaries.
 
 Two separate things are easy to get wrong, and the second one is what actually
