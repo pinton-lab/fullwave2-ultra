@@ -121,6 +121,23 @@ export FW2U_BINARY_DOWNLOAD=1
 ```
 Build a run dir of `.dat` with `fullwave2_ultra.sim` (see `docs/io_contract.md`).
 
+### Plane hand-off from a one-way solver
+
+`fullwave2_ultra.handoff` injects a field `p(x, y, tau)` given on a plane in
+homogeneous fluid, for example from an angular-spectrum march, into a 3D run,
+and can export a plane back in the same format:
+
+```python
+from fullwave2_ultra import handoff as H
+medium = H.layered_medium(dict(c=1500, rho=1000, beta=3.5, alpha0=0.0, y=1.0),
+                          [(0.021, dict(c=1540, rho=1040, beta=4.3, alpha0=0.6, y=1.0))])
+summary = H.run_stage2("handoff.npz", "run_dir", medium=medium, z_end=0.03)
+```
+
+The source is a transparent sheet of the additive channel, so downstream
+reflections are not re-reflected. File format, resampling, outputs and measured
+accuracy are in `docs/io_contract.md`.
+
 ## Tests
 ```bash
 make test     # pytest: CPU parity/gotcha gates run; GPU + data-gated tests skip

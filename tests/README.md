@@ -26,6 +26,9 @@ Run with `pytest tests/` on a fresh checkout; these pass with only numpy/scipy:
   byte-identical (`filecmp.cmp(shallow=False)`) to the committed golden set.
   Proves `sim.write_fullwave_sim` + `medium` + `io_dat` reproduce the golden
   inputs bit-for-bit.
+- `test_handoff.py` -- `handoff` plane source against closed forms (drive amplitude and
+  half-step delay, cos(theta) of the velocity drive, no periodic copies outside the
+  hand-off window), grid planning, the heat of a tone, frame times.
 
 ## Env-gated (external data / source repo)
 
