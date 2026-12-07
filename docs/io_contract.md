@@ -293,7 +293,7 @@ than the hand-off window is driven with zero outside the window.
 **Grid.** `ppw` (default 6) is at `f0` in the hand-off medium; `cfl` is the
 realized Courant number at the fastest material; `nbdy` (default 20) is the
 sponge width. `plan_grid` warns when the highest harmonic passed is sampled
-below 4.5 points per wavelength (at 6 ppw and `n_harm = 2` the second harmonic
+below 5 points per wavelength (at 6 ppw and `n_harm = 2` the second harmonic
 is at 3).
 
 **Attenuation.** A medium with `alpha0 > 0` runs on `bench_3d_opt_splat`:

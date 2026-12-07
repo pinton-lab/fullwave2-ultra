@@ -225,12 +225,12 @@ def plan_grid(h: Handoff, *, ppw=6.0, cfl=0.30, c_max=None, n_harm=2,
     f_max = (n_harm + 0.25) * h.f0
     f_stop = (n_harm + 0.75) * h.f0
     ppw_top = c / (n_harm * h.f0 * dx)
-    if ppw_top < 4.5:
+    if ppw_top < 5.0:
         import warnings
         warnings.warn(f"harmonic {n_harm} is sampled at {ppw_top:.1f} points per wavelength "
-                      f"(ppw={ppw:g} at f0): it is injected and propagated, but below about "
-                      "4.5 its amplitude and phase are not accurate (measured 8-10 % high at "
-                      "3 ppw). Lower n_harm or raise ppw if that harmonic matters.", stacklevel=2)
+                      f"(ppw={ppw:g} at f0): it is injected and propagated, but its "
+                      "amplitude and phase are not accurate at that sampling (measured 8-10 % "
+                      "high at 3 ppw). Lower n_harm or raise ppw if that harmonic matters.", stacklevel=2)
     return Stage2Grid(dx=dx, dT=dT, up=up, nz=nz, nx=nx, ny=ny, z0=z0,
                       x0=-(nx // 2) * dx, y0=-(ny // 2) * dx, i_sheet=i_sheet,
                       cfl_water=c * dT / dx, cfl_max=c_max * dT / dx,
@@ -423,7 +423,7 @@ def build_stage2(handoff, out_dir, *, medium: Optional[Callable] = None, ppw=6.0
     interior grid (broadcast arrays). Default: the hand-off medium everywhere.
     The end of the domain is z_end, or z_focus + z_end_after_focus.
     ``nbdy`` is the width of the absorbing sponge on every face, in cells.
-    ``extra_writer(rundir, meta, maps_ext)`` may add solver files (a store, etc.).
+    ``extra_writer(rundir, meta, maps_ext)`` may add further solver input files.
     """
     h = handoff if isinstance(handoff, Handoff) else load_handoff(handoff)
     if z_end is None:
@@ -516,6 +516,9 @@ def run_deck(out_dir, *, gpu=None, binary=None, bin_dir=None, margin_GB=1.5,
     meta = json.load(open(os.path.join(out_dir, "stage2_meta.json")))
     need = meta["estimate"]["gpu_GB"] + margin_GB
     free = gpu_free_GB()
+    env_gpu = os.environ.get("CUDA_VISIBLE_DEVICES", "")
+    if gpu is None and env_gpu.strip().isdigit():
+        gpu = int(env_gpu)                      # the caller already chose a device
     if gpu is None:
         ok = [i for i, v in sorted(free.items(), key=lambda t: -t[1]) if v >= need]
         if not ok:
@@ -523,8 +526,15 @@ def run_deck(out_dir, *, gpu=None, binary=None, bin_dir=None, margin_GB=1.5,
         gpu = ok[0]
     elif free.get(gpu, 0) < need:
         raise RuntimeError(f"GPU {gpu} has {free.get(gpu, 0):.1f} GB free, needs {need:.1f}")
-    bin_dir = bin_dir or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin")
-    exe = os.path.abspath(os.path.join(bin_dir, binary or meta["binary"]))   # the solver runs with cwd = out_dir
+    name = binary or meta["binary"]
+    if bin_dir is None:
+        from . import solver
+        exe = str(solver.resolve_binary(name))       # the package's usual lookup
+    else:
+        exe = os.path.join(bin_dir, name)
+    exe = os.path.abspath(exe)                        # the solver runs with cwd = out_dir
+    if not os.path.exists(exe):
+        raise FileNotFoundError(f"solver binary not found: {exe}")
     t0 = time.time()
     with open(os.path.join(out_dir, "solve.log"), "w") as log:
         cmd = [exe] + (["--unlimited-materials"] if unlimited_materials and meta.get("lossy") else [])
